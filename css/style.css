@@ -153,6 +153,8 @@ legend { font-weight: 650; padding: 0; margin-bottom: 0.5rem; }
   font-size: 0.9rem; font-weight: 600; color: var(--ink-2); cursor: pointer;
 }
 .seg button[aria-checked=true] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgb(0 0 0 / 12%); }
+.seg { flex-wrap: nowrap; }
+.seg button { white-space: nowrap; }
 
 /* ---------- Badges de statut ---------- */
 .badge {
@@ -182,7 +184,15 @@ legend { font-weight: 650; padding: 0; margin-bottom: 0.5rem; }
   backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--line);
 }
-.brand { display: inline-flex; align-items: center; gap: 0.55rem; text-decoration: none; color: var(--ink); font-weight: 800; font-stretch: 125%; font-size: 1.1rem; letter-spacing: -0.01em; }
+.brand { display: inline-flex; align-items: center; gap: 0.55rem; text-decoration: none; color: var(--ink); font-weight: 800; font-stretch: 125%; font-size: 1.1rem; letter-spacing: -0.01em; white-space: nowrap; flex: none; }
+/* Mobile : les onglets Créer / Mes secrets passent sur une seconde ligne, pleine largeur,
+   au lieu de s'empiler à côté du logo. */
+@media (max-width: 559px) {
+  .topbar { flex-wrap: wrap; row-gap: 0; min-height: 0; }
+  .topbar > .brand { min-height: 58px; }
+  .topbar > .seg { order: 10; flex: 1 0 100%; margin: 0 0 0.6rem; }
+  .topbar > .seg button { flex: 1; }
+}
 .brand .tool { color: var(--ink-2); font-weight: 600; }
 .user { position: relative; margin-left: auto; }
 .avatar-btn {
