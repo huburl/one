@@ -1,17 +1,16 @@
 // huburl/one — mots de passe et secrets à usage unique (chiffrement de bout en bout).
-import { watchAuth, signInWithGoogle, logout } from "./auth.js";
+import { watchAuth, logout } from "./auth.js";
+import { openLoginDialog, closeLoginDialog } from "./login-dialog.js";
 import { escapeHtml, formatDateTime, relativeTime, copyText, toast, EXPIRY_CHOICES } from "./utils.js";
-import { appSettings } from "./firebase-config.js";
+import { ANON_MS, ANON_DAYS } from "./shortlinks.js";
+import { pendingItems, addPending, removePending, onPendingChange } from "./pending.js";
 import {
   createSecret, fetchSecret, openSecret, burnSecret, watchMySecrets, secretStatus, revokeSecret,
+  claimSecret, isSecretAlive, revokeAnonymousSecret,
 } from "./secrets.js";
 
 const $ = (id) => document.getElementById(id);
-
-function oneBase() {
-  const base = appSettings.oneUrl || (location.origin + location.pathname.replace(/\/[^/]*$/, ""));
-  return base.replace(/\/+$/, "");
-}
+const KIND = "one";
 
 if ("serviceWorker" in navigator) {
   addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
@@ -24,16 +23,27 @@ const keyFragment = new URLSearchParams(location.hash.replace(/^#/, "")).get("k"
 
 let currentUser = null;
 let unwatchSecrets = null;
+let authResolved = false;
 
-watchAuth((user) => {
+watchAuth(async (user) => {
   currentUser = user;
+  if (user) closeLoginDialog();
   renderAuthUI();
   if (!secretId) {
-    if (user) watchDashboard(user.uid);
-    else stopDashboard();
+    fillExpirySelect();
+    if (user) {
+      await claimPendingSecrets(user);
+      watchDashboard(user.uid);
+    } else {
+      stopDashboard();
+      renderAnonymousDashboard();
+    }
   }
-  $("boot").hidden = true;
-  $("app").hidden = false;
+  if (!authResolved) {
+    authResolved = true;
+    $("boot").hidden = true;
+    $("app").hidden = false;
+  }
 });
 
 if (secretId) {
@@ -43,15 +53,16 @@ if (secretId) {
 } else {
   initCreateForm();
   initTabs();
+  onPendingChange((kind) => { if (kind === KIND && !currentUser) renderAnonymousDashboard(); });
 }
 
 // ------------------------------------------------------------------ en-tête / connexion
 function renderAuthUI() {
   $("btn-login-top").hidden = !!currentUser;
   $("user").hidden = !currentUser;
-  $("field-label").hidden = !currentUser;
   $("anon-hint").hidden = !!currentUser;
-  if (!secretId) $("seg-nav").hidden = !currentUser;
+  $("dashboard-anon").hidden = !!currentUser;
+  if (!secretId) $("seg-nav").hidden = false;
   if (currentUser) {
     $("user-photo").src = currentUser.photoURL || "";
     $("user-photo").hidden = !currentUser.photoURL;
@@ -60,7 +71,10 @@ function renderAuthUI() {
   }
 }
 
-$("btn-login-top").addEventListener("click", () => signInWithGoogle().catch((e) => toast(e.message, "error")));
+$("btn-login-top").addEventListener("click", () => openLoginDialog());
+document.addEventListener("click", (e) => {
+  if (e.target.closest("[data-login]")) openLoginDialog();
+});
 $("btn-user").addEventListener("click", () => {
   const open = $("user-menu").hidden;
   $("user-menu").hidden = !open;
@@ -84,21 +98,54 @@ function showView(view) {
   $("view-create").hidden = view !== "create";
   $("view-result").hidden = true;
   $("view-dashboard").hidden = view !== "dashboard";
+  if (view === "dashboard" && !currentUser) renderAnonymousDashboard();
+}
+
+// ------------------------------------------------------------------ rattachement à la connexion
+async function claimPendingSecrets(user) {
+  const items = pendingItems(KIND);
+  if (!items.length) return;
+  let claimed = 0, gone = 0;
+  for (const item of items) {
+    try {
+      const res = await claimSecret(user.uid, item);
+      removePending(KIND, item.id);
+      if (res === "claimed") claimed++; else gone++;
+    } catch (err) {
+      console.error("Rattachement impossible", item.id, err);
+    }
+  }
+  if (claimed) toast(`${claimed} secret${claimed > 1 ? "s" : ""} créé${claimed > 1 ? "s" : ""} sans compte ${claimed > 1 ? "ont été rattachés" : "a été rattaché"} à votre compte.`);
+  else if (gone) toast("Les secrets créés sans compte avaient déjà été lus, révoqués ou avaient expiré.");
 }
 
 // ------------------------------------------------------------------ création
-function initCreateForm() {
-  const sel = $("f-expiry");
-  sel.innerHTML = EXPIRY_CHOICES.map((c) => `<option value="${c.value}"${c.value === "7d" ? " selected" : ""}>${c.label}</option>`).join("");
+function expiryChoices() {
+  if (currentUser) return EXPIRY_CHOICES;
+  const list = EXPIRY_CHOICES.filter((c) => c.ms < ANON_MS);
+  list.push({ value: "anon-max", ms: ANON_MS, label: `${ANON_DAYS} jours (maximum sans compte)` });
+  return list;
+}
 
+function fillExpirySelect() {
+  const sel = $("f-expiry");
+  const previous = sel.value;
+  const choices = expiryChoices();
+  const preferred = choices.some((c) => c.value === previous) ? previous
+    : (currentUser ? "7d" : "anon-max");
+  sel.innerHTML = choices.map((c) => `<option value="${c.value}"${c.value === preferred ? " selected" : ""}>${c.label}</option>`).join("");
+}
+
+function initCreateForm() {
+  fillExpirySelect();
   $("f-has-pass").addEventListener("change", (e) => { $("field-pass").hidden = !e.target.checked; });
 
   $("form-create").addEventListener("submit", async (e) => {
     e.preventDefault();
     const content = $("f-content").value;
     const passphrase = $("f-has-pass").checked ? $("f-pass").value : "";
-    const expiry = EXPIRY_CHOICES.find((c) => c.value === sel.value);
-    const label = currentUser ? $("f-label").value : "";
+    const expiry = expiryChoices().find((c) => c.value === $("f-expiry").value) || expiryChoices().at(-1);
+    const label = $("f-label").value;
     const errEl = $("create-error");
     errEl.textContent = "";
     if (!content.trim()) return;
@@ -109,16 +156,19 @@ function initCreateForm() {
     const btn = $("btn-create");
     btn.disabled = true;
     try {
-      const { id, keyFragment: kf } = await createSecret({
+      const { url, pending } = await createSecret({
         plaintext: content,
         passphrase,
         expiryMs: expiry.ms,
         label,
         uid: currentUser?.uid || null,
       });
-      const url = `${oneBase()}/?s=${id}#k=${kf}`;
+      if (pending) addPending(KIND, pending);
       $("result-url").value = url;
+      $("result-anon").hidden = !pending;
+      if (pending) $("result-anon-date").textContent = formatDateTime(new Date(pending.purgeAt));
       $("form-create").reset();
+      fillExpirySelect();
       $("field-pass").hidden = true;
       $("view-create").hidden = true;
       $("view-result").hidden = false;
@@ -134,11 +184,12 @@ $("btn-copy-url").addEventListener("click", async () => {
   if (await copyText($("result-url").value)) toast("Lien copié.");
 });
 $("btn-create-another").addEventListener("click", () => {
+  $("result-url").value = "";
   $("view-result").hidden = true;
   $("view-create").hidden = false;
 });
 
-// ------------------------------------------------------------------ tableau de bord
+// ------------------------------------------------------------------ tableau de bord (connecté)
 function watchDashboard(uid) {
   stopDashboard();
   unwatchSecrets = watchMySecrets(uid, renderDashboard, () => toast("Impossible de charger vos secrets.", "error"));
@@ -149,8 +200,24 @@ function stopDashboard() {
 }
 
 function badgeFor(status) {
-  const kind = { pending: "", read: "ok", expired: "warn" }[status.key] || "";
+  const kind = { pending: "", read: "ok", expired: "warn", gone: "warn", checking: "" }[status.key] || "";
   return `<span class="badge ${kind}">${escapeHtml(status.label)}</span>`;
+}
+
+function rowHtml(m, status, actions) {
+  return `<li class="item-row" data-id="${escapeHtml(m.id)}">
+      <div class="item-top">
+        <span class="item-title">${escapeHtml(m.label) || "<em>Sans étiquette</em>"}</span>
+        ${badgeFor(status)}
+        ${m.hasPassphrase ? '<span class="badge">Mot de passe</span>' : ""}
+        <div class="item-actions">${actions}</div>
+      </div>
+      <div class="item-meta">
+        ${m.linkCode ? `<span class="short-code">/-/${escapeHtml(m.linkCode)}</span>` : ""}
+        <span>Créé ${relativeTime(m.createdAt)}</span>
+        ${m.expiresAt ? `<span>Expire le ${formatDateTime(m.expiresAt)}</span>` : "<span>Pas d’expiration</span>"}
+      </div>
+    </li>`;
 }
 
 function renderDashboard(list) {
@@ -158,37 +225,74 @@ function renderDashboard(list) {
   $("dashboard-empty").hidden = list.length > 0;
   ul.innerHTML = list.map((m) => {
     const status = secretStatus(m);
-    return `<li class="item-row" data-id="${m.id}">
-      <div class="item-top">
-        <span class="item-title">${escapeHtml(m.label) || "<em>Sans étiquette</em>"}</span>
-        ${badgeFor(status)}
-        ${m.hasPassphrase ? '<span class="badge">Mot de passe</span>' : ""}
-        <div class="item-actions">
-          ${status.key === "pending" ? `<button class="btn btn-sm btn-danger-ghost" data-action="revoke">Révoquer</button>` : `<button class="btn btn-sm btn-danger-ghost" data-action="forget">Oublier</button>`}
-        </div>
-      </div>
-      <div class="item-meta">
-        <span>Créé ${relativeTime(m.createdAt)}</span>
-        ${m.expiresAt ? `<span>Expire le ${formatDateTime(m.expiresAt)}</span>` : "<span>Pas d’expiration</span>"}
-      </div>
-    </li>`;
+    const actions = status.key === "pending"
+      ? `<button class="btn btn-sm btn-danger-ghost" data-action="revoke">Révoquer</button>`
+      : `<button class="btn btn-sm btn-danger-ghost" data-action="forget">Oublier</button>`;
+    return rowHtml(m, status, actions);
   }).join("");
 
   ul.querySelectorAll("button[data-action]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const id = btn.closest(".item-row").dataset.id;
+      const m = list.find((x) => x.id === id);
       const action = btn.dataset.action;
       if (action === "revoke" && !confirm("Révoquer ce secret ? Le lien déjà envoyé ne fonctionnera plus.")) return;
       if (action === "forget" && !confirm("Retirer cette entrée de votre tableau de bord ?")) return;
       btn.disabled = true;
       try {
-        await revokeSecret(id);
+        await revokeSecret(id, m?.linkCode || null);
       } catch {
         toast("Action impossible.", "error");
         btn.disabled = false;
       }
     });
   });
+}
+
+// ------------------------------------------------------------------ tableau de bord (sans compte)
+let anonRender = 0;
+async function renderAnonymousDashboard() {
+  if (currentUser || secretId) return;
+  const ticket = ++anonRender;
+  const items = pendingItems(KIND);
+  const ul = $("secret-list");
+  $("dashboard-empty").hidden = items.length > 0;
+  const draw = (alive) => {
+    ul.innerHTML = items.map((m) => {
+      const known = alive.has(m.id);
+      const status = !known ? { key: "checking", label: "Vérification…" }
+        : alive.get(m.id) ? { key: "pending", label: "En attente de lecture" }
+          : { key: "gone", label: "Lu, révoqué ou expiré" };
+      const actions = (status.key === "pending"
+        ? `<button class="btn btn-sm btn-danger-ghost" data-action="revoke">Révoquer</button>` : "")
+        + `<button class="btn btn-sm" data-action="forget">Oublier</button>`;
+      return rowHtml(m, status, actions);
+    }).join("");
+    ul.querySelectorAll("button[data-action]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const id = btn.closest(".item-row").dataset.id;
+        if (btn.dataset.action === "forget") {
+          if (!confirm("Retirer ce secret de la liste de cet onglet ? Il ne pourra plus être rattaché à un compte.")) return;
+          removePending(KIND, id);
+          return;
+        }
+        if (!confirm("Révoquer ce secret ? Le lien déjà envoyé ne fonctionnera plus.")) return;
+        btn.disabled = true;
+        try {
+          await revokeAnonymousSecret(id);
+          removePending(KIND, id);
+          toast("Secret révoqué.");
+        } catch {
+          toast("Action impossible.", "error");
+          btn.disabled = false;
+        }
+      });
+    });
+  };
+  const alive = new Map();
+  draw(alive);
+  await Promise.all(items.map(async (m) => alive.set(m.id, await isSecretAlive(m.id))));
+  if (ticket === anonRender) draw(alive);
 }
 
 // ------------------------------------------------------------------ révélation (lien reçu)

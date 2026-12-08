@@ -3,7 +3,7 @@
 // qu'elle s'installe (PWA) et s'ouvre hors ligne. Ne touche JAMAIS aux requêtes vers Firebase
 // (Auth, Firestore) ni vers un autre domaine : seules les requêtes de même origine sont
 // interceptées, tout le reste passe directement au réseau.
-const CACHE = "huburl-one-v1";
+const CACHE = "huburl-one-v2";
 const SHELL = [
   "./",
   "./index.html",
@@ -14,6 +14,9 @@ const SHELL = [
   "./js/crypto.js",
   "./js/firebase.js",
   "./js/firebase-config.js",
+  "./js/login-dialog.js",
+  "./js/pending.js",
+  "./js/shortlinks.js",
   "./js/secrets.js",
   "./js/utils.js",
   "./icons/favicon.svg",

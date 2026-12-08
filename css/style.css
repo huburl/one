@@ -280,3 +280,37 @@ pre.paste-code code { font-family: inherit; background: none; padding: 0; }
 #toast.show { transform: translate(-50%, 0); }
 #toast[data-kind=error] { background: var(--danger); color: #fff; }
 @media (prefers-reduced-motion: reduce) { #toast { transition: none; } }
+
+/* ---------- Connexion (Google ou e-mail + mot de passe) ---------- */
+input[type=email] {
+  width: 100%; min-height: 44px; padding: 0.55rem 0.75rem;
+  border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--surface); color: var(--ink); font-size: 16px;
+}
+input[type=email]:focus { outline: none; border-color: var(--link); box-shadow: var(--focus); }
+.login-dialog {
+  width: min(440px, calc(100vw - 1.5rem)); max-height: calc(100dvh - 1.5rem);
+  padding: 1.4rem 1.25rem 1rem; border: 1px solid var(--line); border-radius: calc(var(--radius) + 6px);
+  background: var(--surface); color: var(--ink); box-shadow: var(--shadow);
+}
+.login-dialog::backdrop { background: rgb(15 16 48 / 55%); }
+.login-dialog h2 { margin: 0 0 0.35rem; font-stretch: 112%; }
+.login-dialog .ld-close-form { position: absolute; top: 0.5rem; right: 0.5rem; margin: 0; }
+.login-dialog .ld-why { margin: 0 0 1rem; }
+.login-dialog .ld-google { width: 100%; justify-content: center; border: 1px solid var(--line); box-shadow: none; }
+.login-dialog .ld-or { display: flex; align-items: center; gap: 0.75rem; margin: 1rem 0; color: var(--ink-2); font-size: 0.85rem; }
+.login-dialog .ld-or::before, .login-dialog .ld-or::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
+.login-dialog .ld-info:not(:empty) { padding: 0.6rem 0.75rem; border-radius: var(--radius); background: var(--ok-soft); color: var(--ok); font-size: 0.9rem; }
+.login-dialog .ld-links { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem; margin: 0.9rem 0 0; }
+.link-btn { padding: 0.35rem 0; border: 0; background: none; color: var(--link); font: inherit; font-size: 0.9rem; font-weight: 600; cursor: pointer; }
+.link-btn:hover { text-decoration: underline; }
+
+/* ---------- Bandeau « sans compte » ---------- */
+.anon-banner {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1rem;
+  padding: 0.75rem 1rem; margin-bottom: 1.1rem;
+  border: 1px solid color-mix(in srgb, var(--warn) 35%, var(--line)); border-radius: var(--radius);
+  background: var(--warn-soft); color: var(--ink); font-size: 0.92rem;
+}
+.anon-banner p { margin: 0; flex: 1 1 260px; }
+.short-code { font-family: var(--mono); font-size: 0.85rem; color: var(--ink-2); }

@@ -1,0 +1,10 @@
+{
+  "name": "huburl-purge-anonymous",
+  "private": true,
+  "type": "module",
+  "description": "Purge des éléments créés sans compte (5 jours max) — lancé par GitHub Actions.",
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "firebase-admin": "^14.5.1"
+  }
+}

@@ -1,0 +1,49 @@
+# Purge des éléments créés SANS compte dans huburl/one : 5 jours maximum.
+# Supprime toutes les heures ceux dont la création date de plus de 5 jours (ainsi que leurs liens
+# courts et jetons de rattachement). Les éléments rattachés à un compte ne sont jamais touchés.
+#
+# Prérequis : secret de dépôt FIREBASE_SERVICE_ACCOUNT (Settings → Secrets and variables →
+# Actions), contenant la clé JSON d'un compte de service du projet Firebase — voir README.
+name: Purge des éléments sans compte (5 jours)
+
+on:
+  schedule:
+    # Toutes les heures (minute décalée pour éviter l'engorgement de GitHub à l'heure pile)
+    - cron: "7 * * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Simulation : compter sans supprimer"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: purge-anonymous-one
+  cancel-in-progress: false
+
+jobs:
+  purge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Installer firebase-admin
+        working-directory: scripts
+        run: npm install --no-audit --no-fund --omit=dev
+
+      - name: Purger
+        working-directory: scripts
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          PURGE_KIND: one
+          ANON_RETENTION_DAYS: "5"
+          DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
+        run: node purge-anonymous.mjs

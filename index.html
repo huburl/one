@@ -70,7 +70,7 @@
               <label for="f-expiry">Expire si non lu après</label>
               <select id="f-expiry"></select>
             </div>
-            <div class="field" id="field-label" hidden>
+            <div class="field" id="field-label">
               <label for="f-label">Étiquette (pour vous seul)</label>
               <input type="text" id="f-label" maxlength="120" placeholder="Ex. Accès VPN pour Marie">
             </div>
@@ -78,7 +78,7 @@
 
           <p id="create-error" class="error" role="alert"></p>
           <button id="btn-create" class="btn btn-primary wide" type="submit">Créer le lien à usage unique</button>
-          <p class="hint" id="anon-hint">Connectez-vous pour retrouver vos secrets en attente dans « Mes secrets » et pouvoir les révoquer avant lecture.</p>
+          <p class="hint" id="anon-hint">Sans compte, le secret est supprimé au plus tard <strong>5 jours</strong> après sa création. Il reste visible dans « Mes secrets » tant que cet onglet est ouvert ; <button type="button" class="link-btn" data-login>connectez-vous</button> pour le rattacher à votre compte.</p>
         </form>
       </section>
 
@@ -93,7 +93,11 @@
               <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2" stroke="currentColor" stroke-width="2" fill="none"/><path d="M5 15V5a2 2 0 0 1 2-2h10" stroke="currentColor" stroke-width="2" fill="none"/></svg>
             </button>
           </div>
-          <p class="result-warn">Ce lien ne sera plus jamais affiché ici : notez-le avant de quitter cette page.</p>
+          <p class="result-warn">Ce lien ne sera plus jamais affiché ici : notez-le avant de quitter cette page. La clé de déchiffrement est dans la fin du lien (après « # ») : copiez-le en entier.</p>
+        </div>
+        <div id="result-anon" class="anon-banner" hidden>
+          <p>Créé sans compte : ce secret sera supprimé au plus tard le <strong id="result-anon-date"></strong>.</p>
+          <button type="button" class="btn btn-sm" data-login>Se connecter pour le suivre</button>
         </div>
         <button id="btn-create-another" class="btn" type="button">Créer un autre secret</button>
       </section>
@@ -102,8 +106,12 @@
       <section id="view-dashboard" hidden>
         <h1>Mes mots de passe à usage unique</h1>
         <p class="intro">Le contenu de vos secrets n’est jamais stocké en clair : huburl/one ne peut vous montrer que leur état. Un secret « en attente » peut être révoqué avant d’avoir été lu.</p>
+        <div id="dashboard-anon" class="anon-banner" hidden>
+          <p><strong>Vous n’êtes pas connecté.</strong> Ces secrets ne sont gardés que dans cet onglet et seront supprimés au plus tard 5 jours après leur création. Connectez-vous pour les rattacher à votre compte.</p>
+          <button type="button" class="btn btn-sm btn-primary" data-login>Se connecter</button>
+        </div>
         <ul id="secret-list" class="item-list"></ul>
-        <p id="dashboard-empty" class="empty-state" hidden>Vous n’avez pas encore créé de secret depuis ce compte.</p>
+        <p id="dashboard-empty" class="empty-state" hidden>Aucun secret pour l’instant.</p>
       </section>
     </main>
   </div>
